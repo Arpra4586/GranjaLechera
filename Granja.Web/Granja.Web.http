@@ -1,0 +1,137 @@
+### Escenario de referencia del taller (punto 8)
+### Ejecutar en orden con la base de datos recién creada (borrar granja.db para empezar de cero).
+### Funciona con la extensión REST Client de VS Code o con Visual Studio / Rider.
+
+@base = http://localhost:5000
+
+### Configuración de la granja (n, l y parámetros)
+GET {{base}}/api/granja
+
+### Cambiar parámetros (ejemplo: n = 10, l = 15)
+PUT {{base}}/api/granja
+Content-Type: application/json
+
+{
+  "numeroVacas": 10,
+  "litrosPorVaca": 15,
+  "parametros": [
+    { "tipo": "Queso",  "unidad": "kg", "litrosPorUnidad": 10, "vidaUtilDias": 30, "precioUnitario": 28000 },
+    { "tipo": "Yogurt", "unidad": "L",  "litrosPorUnidad": 1,  "vidaUtilDias": 15, "precioUnitario": 8000 }
+  ]
+}
+
+### ---------- DÍA 1 ----------
+### Producción del día 1 (10 × 15 = 150 L)
+POST {{base}}/api/produccion
+Content-Type: application/json
+
+{ "fecha": "2026-12-01" }
+
+### 100 L a queso → Lote Q1: 10 kg
+POST {{base}}/api/inventario/transformaciones
+Content-Type: application/json
+
+{ "fecha": "2026-12-01", "tipoProducto": "Queso", "litros": 100 }
+
+### 50 L a yogurt → Lote Y1: 50 L (vence el 2026-12-16)
+POST {{base}}/api/inventario/transformaciones
+Content-Type: application/json
+
+{ "fecha": "2026-12-01", "tipoProducto": "Yogurt", "litros": 50 }
+
+### (Debe dar 409) ya no queda leche del día 1
+POST {{base}}/api/inventario/transformaciones
+Content-Type: application/json
+
+{ "fecha": "2026-12-01", "tipoProducto": "Queso", "litros": 1 }
+
+### (Debe dar 409) producción duplicada del día 1
+POST {{base}}/api/produccion
+Content-Type: application/json
+
+{ "fecha": "2026-12-01" }
+
+### ---------- DÍA 2 ----------
+POST {{base}}/api/produccion
+Content-Type: application/json
+
+{ "fecha": "2026-12-02" }
+
+### 150 L a queso → Lote Q2: 15 kg
+POST {{base}}/api/inventario/transformaciones
+Content-Type: application/json
+
+{ "fecha": "2026-12-02", "tipoProducto": "Queso", "litros": 150 }
+
+### ---------- DÍA 3 ----------
+### Venta de 12 kg de queso: 10 kg de Q1 + 2 kg de Q2 (FIFO)
+POST {{base}}/api/ventas
+Content-Type: application/json
+
+{ "tipoProducto": "Queso", "cantidad": 12, "fecha": "2026-12-03" }
+
+### Venta de 20 L de yogurt: salen de Y1, quedan 30 L
+POST {{base}}/api/ventas
+Content-Type: application/json
+
+{ "tipoProducto": "Yogurt", "cantidad": 20, "fecha": "2026-12-03" }
+
+### Inventario el día 3
+GET {{base}}/api/inventario?fecha=2026-12-03
+
+### ---------- DÍA 17 ----------
+### Procesar vencimientos: Y1 vencido → 30 L a dañado
+POST {{base}}/api/inventario/vencimientos
+Content-Type: application/json
+
+{ "fecha": "2026-12-17" }
+
+### (Debe dar 409) venta de 5 L de yogurt: no hay existencias no vencidas
+POST {{base}}/api/ventas
+Content-Type: application/json
+
+{ "tipoProducto": "Yogurt", "cantidad": 5, "fecha": "2026-12-17" }
+
+### ---------- REPORTES ----------
+### Producto total: Queso 25/12/13/0 · Yogurt 50/20/0/30
+GET {{base}}/api/reportes/producto-total
+
+### Leche por día: 150 L el día 1 y 150 L el día 2
+GET {{base}}/api/reportes/leche-diaria?desde=2026-12-01&hasta=2026-12-31
+
+### Ventas del período
+GET {{base}}/api/reportes/ventas?desde=2026-12-01&hasta=2026-12-31
+
+### Ventas solo de queso
+GET {{base}}/api/reportes/ventas?desde=2026-12-01&hasta=2026-12-31&tipo=Queso
+
+### Producto elaborado por día
+GET {{base}}/api/reportes/producto-diario?desde=2026-12-01&hasta=2026-12-31
+
+### Producto dañado
+GET {{base}}/api/reportes/producto-danado?desde=2026-12-01&hasta=2026-12-31
+
+### Reporte de vacas (para ver diferencias, registrar un día con detalle por vaca)
+POST {{base}}/api/produccion
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-04",
+  "detalle": [
+    { "vacaId": 1, "litros": 20 },
+    { "vacaId": 2, "litros": 9 }
+  ]
+}
+
+###
+GET {{base}}/api/reportes/vacas?desde=2026-12-01&hasta=2026-12-31
+
+### ---------- EXTRAS ----------
+### Lotes que vencen en los próximos 3 días
+GET {{base}}/api/inventario/proximos-a-vencer?dias=3&fecha=2026-12-14
+
+### Resumen de existencias vendibles
+GET {{base}}/api/inventario/resumen?fecha=2026-12-03
+
+### Venta por id (404 si no existe)
+GET {{base}}/api/ventas/999
